@@ -15,10 +15,6 @@
   --mfm-transition: 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* ---- Hide on desktop ---- */
-@media (min-width: calc(var(--mfm-breakpoint) + 1px)) {
-  .mfm-nav { display: none !important; }
-}
 
 /* ---- Main bar ---- */
 .mfm-nav {

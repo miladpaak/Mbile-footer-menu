@@ -25,7 +25,8 @@ class MFM_Database {
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         dbDelta( $sql );
 
-        add_option( 'mfm_version', MFM_VERSION );
+        update_option( 'mfm_version', MFM_VERSION );
+        set_transient( 'mfm_activated', true, 60 );
         if ( ! get_option('mfm_settings') ) {
             add_option( 'mfm_settings', self::default_settings() );
         }
