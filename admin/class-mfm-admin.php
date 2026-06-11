@@ -102,6 +102,7 @@ class MFM_Admin {
         $data['text_color']   = sanitize_hex_color( $data['text_color']    ?? '#888888' ) ?: '#888888';
         $data['fab_color']    = sanitize_hex_color( $data['fab_color']     ?? '#C0604A' ) ?: '#C0604A';
         $data['fab_url']      = esc_url_raw( $data['fab_url'] ?? '' );
+        $data['fab_icon']     = sanitize_text_field( $data['fab_icon'] ?? 'payment' );
         $data['template']     = sanitize_key( $data['template'] ?? 'glassmorphism' );
 
         MFM_Settings::save( $data );
@@ -120,11 +121,23 @@ class MFM_Admin {
         if ( $file['size'] > 100 * 1024 ) wp_send_json_error('File too large (max 100KB)');
 
         $icon_name = sanitize_file_name( pathinfo($file['name'], PATHINFO_FILENAME) );
+        if ( ! $icon_name ) {
+            wp_send_json_error('Invalid file name');
+        }
+
         $dest_dir  = MFM_PLUGIN_DIR . 'assets/icons/';
         if ( ! is_dir($dest_dir) ) wp_mkdir_p($dest_dir);
 
+        $raw_svg = file_get_contents( $file['tmp_name'] );
+        if ( ! $raw_svg || stripos( $raw_svg, '<svg' ) === false ) {
+            wp_send_json_error('Invalid SVG');
+        }
+
+        $raw_svg = preg_replace( '#<script(.*?)>(.*?)</script>#is', '', $raw_svg );
+        $raw_svg = preg_replace( "/\\son[a-z]+=(\"[^\"]*\"|'[^']*'|[^\\s>]+)/i", '', $raw_svg );
+
         $dest = $dest_dir . $icon_name . '.svg';
-        if ( ! move_uploaded_file($file['tmp_name'], $dest) ) {
+        if ( false === file_put_contents( $dest, $raw_svg ) ) {
             wp_send_json_error('Upload failed');
         }
 

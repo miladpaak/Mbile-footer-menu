@@ -32,7 +32,7 @@ class MFM_Frontend {
             'nonce'        => wp_create_nonce('mfm_nonce'),
             'smartScroll'  => (bool) $s['smart_scroll'],
             'analytics'    => (bool) $s['analytics'],
-            'currentUrl'   => esc_url( home_url( $_SERVER['REQUEST_URI'] ) ),
+            'currentUrl'   => esc_url( home_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/' ) ),
         ]);
     }
 
@@ -40,27 +40,28 @@ class MFM_Frontend {
         if ( ! MFM_Settings::get('enabled') ) return;
 
         $s           = MFM_Settings::get();
-        $items       = array_filter( (array) $s['items'], fn($i) => ! empty($i['active']) );
+        $items       = array_filter( (array) $s['items'], function( $item ) { return ! empty( $item['active'] ); } );
         $fab_enabled = ! empty( $s['fab_enabled'] );
         $bp          = (int) ( $s['breakpoint'] ?? 768 );
         $height      = (int) ( $s['menu_height'] ?? 70 );
         $blur        = (int) ( $s['blur'] ?? 14 );
+        $current_url = home_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/' );
 
-        // Inline CSS variables
-        $css_vars = "
-            --mfm-bg:          {$s['bg_color']};
-            --mfm-blur:        {$blur}px;
-            --mfm-border:      {$s['border_color']};
-            --mfm-active:      {$s['active_color']};
-            --mfm-text:        {$s['text_color']};
-            --mfm-fab:         {$s['fab_color']};
-            --mfm-height:      {$height}px;
-            --mfm-breakpoint:  {$bp}px;
-        ";
+        $css_vars = sprintf(
+            '--mfm-bg:%1$s;--mfm-blur:%2$dpx;--mfm-border:%3$s;--mfm-active:%4$s;--mfm-text:%5$s;--mfm-fab:%6$s;--mfm-height:%7$dpx;--mfm-breakpoint:%8$dpx;',
+            esc_attr( $s['bg_color'] ),
+            $blur,
+            esc_attr( $s['border_color'] ),
+            esc_attr( $s['active_color'] ),
+            esc_attr( $s['text_color'] ),
+            esc_attr( $s['fab_color'] ),
+            $height,
+            $bp
+        );
         ?>
-        <style>:root{<?php echo $css_vars; ?>}</style>
+        <style>:root{<?php echo $css_vars; ?>}@media (min-width: <?php echo (int) ( $bp + 1 ); ?>px){#mfm-nav.mfm-hide-desktop{display:none!important;}}</style>
 
-        <nav id="mfm-nav" class="mfm-nav mfm-template-<?php echo esc_attr($s['template']); ?>" aria-label="Mobile Navigation">
+        <nav id="mfm-nav" class="mfm-nav mfm-template-<?php echo esc_attr($s['template']); ?><?php echo ! empty( $s['hide_desktop'] ) ? ' mfm-hide-desktop' : ''; ?>" aria-label="<?php esc_attr_e( 'Mobile Navigation', 'mobile-footer-menu' ); ?>">
             <div class="mfm-inner">
                 <?php
                 $items = array_values( $items );
@@ -68,8 +69,9 @@ class MFM_Frontend {
 
                 foreach ( $items as $idx => $item ) :
                     if ( $fab_enabled && $idx === $mid ) :
+                        $fab_url = self::normalize_url( $s['fab_url'] ?: '#' );
                 ?>
-                <a href="<?php echo esc_url( $s['fab_url'] ?: '#' ); ?>"
+                <a href="<?php echo esc_url( $fab_url ); ?>"
                    class="mfm-fab"
                    aria-label="<?php echo esc_attr( $s['fab_icon'] ?: 'Action' ); ?>"
                    data-mfm-id="fab"
@@ -81,11 +83,12 @@ class MFM_Frontend {
                 </a>
                 <?php endif;
 
-                $is_active = trailingslashit( home_url( $item['url'] ) ) === trailingslashit( home_url( $_SERVER['REQUEST_URI'] ) );
+                $item_url  = self::normalize_url( $item['url'] ?? '/' );
+                $is_active = trailingslashit( $item_url ) === trailingslashit( $current_url );
                 $badge     = isset( $item['badge'] ) && (int) $item['badge'] > 0;
                 ?>
 
-                <a href="<?php echo esc_url( home_url( $item['url'] ) ); ?>"
+                <a href="<?php echo esc_url( $item_url ); ?>"
                    class="mfm-item<?php echo $is_active ? ' mfm-active' : ''; ?>"
                    data-mfm-id="<?php echo esc_attr( $item['id'] ); ?>"
                    data-mfm-label="<?php echo esc_attr( $item['label'] ); ?>">
@@ -102,6 +105,19 @@ class MFM_Frontend {
             </div>
         </nav>
         <?php
+    }
+
+    private static function normalize_url( $url ) {
+        $url = trim( (string) $url );
+        if ( $url === '' || $url === '#' ) {
+            return '#';
+        }
+
+        if ( preg_match( '#^(https?:)?//#i', $url ) || strpos( $url, 'mailto:' ) === 0 || strpos( $url, 'tel:' ) === 0 ) {
+            return $url;
+        }
+
+        return home_url( '/' . ltrim( $url, '/' ) );
     }
 
     // Built-in SVG icons (inline, styleable)
@@ -128,7 +144,6 @@ class MFM_Frontend {
             'plus'  => '<svg width="'.$size.'" height="'.$size.'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
         ];
 
-        // Check if a custom SVG file exists
         $svg_path = MFM_PLUGIN_DIR . 'assets/icons/' . sanitize_file_name($name) . '.svg';
         if ( file_exists($svg_path) ) {
             $svg = file_get_contents($svg_path);
